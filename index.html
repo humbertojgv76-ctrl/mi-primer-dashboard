@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Moda Patricia — Dashboard de Ventas</title>
+  <style>
+    /* ============================================
+       Variables de color (tema oscuro)
+       ============================================ */
+    :root {
+      --plano-pagina:   #0d0d0d;  /* fondo general */
+      --superficie:     #16161a;  /* fondo de tarjetas y paneles */
+      --borde:          rgba(255, 255, 255, 0.10);
+
+      --tinta-primaria:   #ffffff;
+      --tinta-secundaria: #c3c2b7;
+      --tinta-suave:      #898781;  /* ejes y etiquetas menores */
+
+      --serie-1:   #3987e5;  /* color de las barras del gráfico */
+      --positivo:  #0ca30c;  /* variaciones al alza */
+      --negativo:  #e66767;  /* variaciones a la baja */
+
+      --linea-guia: #2c2c2a;
+      --base-eje:   #383835;
+
+      --radio: 14px;
+      --fuente: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--plano-pagina);
+      color: var(--tinta-primaria);
+      font-family: var(--fuente);
+      line-height: 1.5;
+      padding: 32px 24px 64px;
+    }
+
+    .contenedor { max-width: 1120px; margin: 0 auto; }
+
+    /* ============================================
+       Animación de entrada (fade-in escalonado)
+       ============================================ */
+    .aparecer {
+      opacity: 0;
+      transform: translateY(12px);
+      animation: aparecer 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes aparecer {
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Respeta a quien prefiere menos movimiento */
+    @media (prefers-reduced-motion: reduce) {
+      .aparecer { animation: none; opacity: 1; transform: none; }
+      .barra-relleno { transition: none !important; }
+    }
+
+    /* ============================================
+       Encabezado
+       ============================================ */
+    .encabezado {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 28px;
+    }
+    .marca {
+      font-size: 1.6rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .marca span { color: var(--serie-1); }
+    .subtitulo { color: var(--tinta-suave); font-size: 0.9rem; }
+
+    /* ============================================
+       Tarjetas de métricas
+       ============================================ */
+    .metricas {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .tarjeta {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: var(--radio);
+      padding: 20px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .tarjeta:hover {
+      transform: translateY(-3px);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    .tarjeta-etiqueta {
+      color: var(--tinta-suave);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 10px;
+    }
+    .tarjeta-valor {
+      font-size: 2rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .tarjeta-variacion {
+      margin-top: 6px;
+      font-size: 0.85rem;
+      color: var(--tinta-secundaria);
+    }
+    .sube { color: var(--positivo); font-weight: 600; }
+    .baja { color: var(--negativo); font-weight: 600; }
+
+    /* ============================================
+       Paneles (gráfico y tabla)
+       ============================================ */
+    .panel {
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: var(--radio);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    .panel-titulo {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .panel-nota {
+      color: var(--tinta-suave);
+      font-size: 0.85rem;
+      margin-bottom: 24px;
+    }
+
+    /* ============================================
+       Gráfico de barras (construido con CSS grid)
+       ============================================ */
+    .grafico {
+      position: relative;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      align-items: end;
+      gap: 14px;              /* separación entre barras */
+      height: 260px;
+      padding-top: 24px;      /* espacio para las etiquetas sobre la barra */
+      border-bottom: 1px solid var(--base-eje);
+    }
+    /* Líneas guía discretas de fondo */
+    .grafico::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: repeating-linear-gradient(
+        to top,
+        var(--linea-guia) 0 1px,
+        transparent 1px 25%
+      );
+      pointer-events: none;
+    }
+    .columna {
+      position: relative;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      cursor: default;
+    }
+    .barra-relleno {
+      height: 0;                                  /* crece al cargar */
+      background: var(--serie-1);
+      border-radius: 4px 4px 0 0;                 /* extremo del dato redondeado */
+      transition: height 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .columna:hover .barra-relleno { filter: brightness(1.18); }
+    /* Etiqueta directa: el valor va sobre la barra, no en cada eje */
+    .barra-valor {
+      position: absolute;
+      bottom: 100%;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--tinta-secundaria);
+      font-variant-numeric: tabular-nums;
+      padding-bottom: 6px;
+      opacity: 0;
+      animation: aparecer 0.5s ease 0.9s forwards;
+    }
+    .ejes {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 14px;
+      margin-top: 10px;
+    }
+    .eje-etiqueta {
+      text-align: center;
+      color: var(--tinta-suave);
+      font-size: 0.82rem;
+    }
+
+    /* ============================================
+       Tabla de últimas ventas
+       ============================================ */
+    .tabla-scroll { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 520px;
+    }
+    th {
+      text-align: left;
+      color: var(--tinta-suave);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+      padding: 0 12px 12px;
+      border-bottom: 1px solid var(--base-eje);
+    }
+    td {
+      padding: 14px 12px;
+      border-bottom: 1px solid var(--linea-guia);
+      color: var(--tinta-secundaria);
+      font-size: 0.92rem;
+    }
+    tbody tr { transition: background 0.15s ease; }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.035); }
+    tbody tr:last-child td { border-bottom: none; }
+    .producto { color: var(--tinta-primaria); font-weight: 550; }
+    .monto {
+      text-align: right;
+      color: var(--tinta-primaria);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;  /* alinea los números en columna */
+    }
+    th:last-child { text-align: right; }
+
+    @media (max-width: 600px) {
+      body { padding: 20px 14px 48px; }
+      .tarjeta-valor { font-size: 1.7rem; }
+      .grafico { height: 200px; gap: 8px; }
+      .ejes { gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="contenedor">
+
+    <!-- Encabezado -->
+    <header class="encabezado aparecer" style="animation-delay: 0s;">
+      <div>
+        <h1 class="marca">Moda <span>Patricia</span></h1>
+        <p class="subtitulo">Panel de ventas · Junio 2026</p>
+      </div>
+      <p class="subtitulo">Actualizado hace 5 minutos</p>
+    </header>
+
+    <!-- Tarjetas de métricas (se generan desde JS) -->
+    <section class="metricas" id="metricas"></section>
+
+    <!-- Gráfico de barras -->
+    <section class="panel aparecer" style="animation-delay: 0.25s;">
+      <h2 class="panel-titulo">Ventas de los últimos 6 meses</h2>
+      <p class="panel-nota">Ingresos mensuales en euros</p>
+      <div class="grafico" id="grafico"></div>
+      <div class="ejes" id="ejes"></div>
+    </section>
+
+    <!-- Tabla de últimas ventas -->
+    <section class="panel aparecer" style="animation-delay: 0.35s;">
+      <h2 class="panel-titulo">Últimas ventas</h2>
+      <p class="panel-nota">Las 5 transacciones más recientes</p>
+      <div class="tabla-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Producto</th>
+              <th>Cliente</th>
+              <th>Monto</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-ventas"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    /* ==========================================================
+       DATOS DE EJEMPLO (ficticios)
+       ========================================================== */
+
+    const metricas = [
+      { etiqueta: "Ventas del mes",   valor: "€ 48.250", variacion: 12.4,  contexto: "vs. mayo" },
+      { etiqueta: "Clientes nuevos",  valor: "184",      variacion: 8.1,   contexto: "vs. mayo" },
+      { etiqueta: "Productos vendidos", valor: "1.327",  variacion: -3.2,  contexto: "vs. mayo" },
+      { etiqueta: "Ingresos totales", valor: "€ 236.900", variacion: 21.7, contexto: "acumulado del año" }
+    ];
+
+    const ventasMensuales = [
+      { mes: "Ene", total: 28400 },
+      { mes: "Feb", total: 31200 },
+      { mes: "Mar", total: 39800 },
+      { mes: "Abr", total: 35100 },
+      { mes: "May", total: 42900 },
+      { mes: "Jun", total: 48250 }
+    ];
+
+    const ultimasVentas = [
+      { fecha: "10 jun 2026", producto: "Vestido midi floral", cliente: "Lucía Ramírez",  monto: 89.90 },
+      { fecha: "10 jun 2026", producto: "Blazer de lino",      cliente: "Marta Ibáñez",   monto: 124.50 },
+      { fecha: "09 jun 2026", producto: "Jeans slim fit",      cliente: "Carlos Duarte",  monto: 59.95 },
+      { fecha: "09 jun 2026", producto: "Camisa de seda",      cliente: "Elena Ortiz",    monto: 74.00 },
+      { fecha: "08 jun 2026", producto: "Abrigo de paño",      cliente: "Sofía Navarro",  monto: 189.00 }
+    ];
+
+    /* ==========================================================
+       FORMATEADORES
+       ========================================================== */
+
+    const euros = new Intl.NumberFormat("es-ES", {
+      style: "currency", currency: "EUR", minimumFractionDigits: 2
+    });
+
+    // Miles compactos para las etiquetas de las barras: 48250 → "48,3 k"
+    const miles = (n) => (n / 1000).toFixed(1).replace(".", ",") + " k";
+
+    /* ==========================================================
+       RENDERIZADO: tarjetas de métricas
+       ========================================================== */
+
+    const contenedorMetricas = document.getElementById("metricas");
+
+    metricas.forEach((m, i) => {
+      const sube = m.variacion >= 0;
+      const tarjeta = document.createElement("article");
+      tarjeta.className = "tarjeta aparecer";
+      // Retardo escalonado: cada tarjeta entra un poco después que la anterior
+      tarjeta.style.animationDelay = `${0.08 + i * 0.08}s`;
+      tarjeta.innerHTML = `
+        <p class="tarjeta-etiqueta">${m.etiqueta}</p>
+        <p class="tarjeta-valor">${m.valor}</p>
+        <p class="tarjeta-variacion">
+          <span class="${sube ? "sube" : "baja"}">${sube ? "↑" : "↓"} ${Math.abs(m.variacion)} %</span>
+          ${m.contexto}
+        </p>
+      `;
+      contenedorMetricas.appendChild(tarjeta);
+    });
+
+    /* ==========================================================
+       RENDERIZADO: gráfico de barras
+       ========================================================== */
+
+    const grafico = document.getElementById("grafico");
+    const ejes = document.getElementById("ejes");
+
+    // La escala arranca en cero y llega un 10 % por encima del máximo,
+    // así la barra más alta no toca el borde del panel.
+    const maximo = Math.max(...ventasMensuales.map(v => v.total)) * 1.1;
+
+    ventasMensuales.forEach((v, i) => {
+      const altura = (v.total / maximo) * 100;
+
+      const columna = document.createElement("div");
+      columna.className = "columna";
+      columna.title = `${v.mes}: ${euros.format(v.total)}`;  // tooltip al pasar el ratón
+      columna.innerHTML = `
+        <span class="barra-valor" style="animation-delay: ${0.9 + i * 0.05}s;">${miles(v.total)}</span>
+        <div class="barra-relleno" style="transition-delay: ${0.35 + i * 0.08}s;"></div>
+      `;
+      grafico.appendChild(columna);
+
+      // La altura se aplica en el siguiente frame para que la transición se vea
+      requestAnimationFrame(() => {
+        columna.querySelector(".barra-relleno").style.height = `${altura}%`;
+      });
+
+      const etiqueta = document.createElement("span");
+      etiqueta.className = "eje-etiqueta";
+      etiqueta.textContent = v.mes;
+      ejes.appendChild(etiqueta);
+    });
+
+    /* ==========================================================
+       RENDERIZADO: tabla de últimas ventas
+       ========================================================== */
+
+    const cuerpoTabla = document.getElementById("tabla-ventas");
+
+    ultimasVentas.forEach(venta => {
+      const fila = document.createElement("tr");
+      fila.innerHTML = `
+        <td>${venta.fecha}</td>
+        <td class="producto">${venta.producto}</td>
+        <td>${venta.cliente}</td>
+        <td class="monto">${euros.format(venta.monto)}</td>
+      `;
+      cuerpoTabla.appendChild(fila);
+    });
+  </script>
+</body>
+</html>
